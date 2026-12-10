@@ -24,6 +24,7 @@ These skills follow the [Agent Skills](https://agentskills.io) open standard, pu
 | [`triage`](./skills/triage) | Capture | GTD-triage a captured-clippings inbox — analyze each, route, delete. Store-agnostic; wire it to your own vault or task manager. |
 | [`sell`](./skills/sell) | Web automation | Drives the Kleinanzeigen post-ad form via Playwright MCP. Fills every field, narrates German values back in English, stops before publish. |
 | [`learn‑from‑mistakes`](./skills/learn-from-mistakes) | Workflow | Scans session history for wrong-mental-model failures (not inefficiencies), runs each through a two-gate cost filter, and proposes surgical CLAUDE.md additions — one ~15-word imperative directive per survivor, batched for approval before anything is written. "Nothing cleared the bar" is the expected common outcome. |
+| [`council`](./skills/council) | Verification | Ask Gemini, Codex and a fresh Claude sub-agent one neutral question in parallel, then get one synthesis checked against the files: agreements, splits, and what only one model saw. `--high` for the strongest tiers. User-invocable only. |
 
 ## Install
 
@@ -37,6 +38,7 @@ cp -r skills/claude-inbox ~/.claude/skills/
 cp -r skills/triage ~/.claude/skills/
 cp -r skills/sell ~/.claude/skills/
 cp -r skills/learn-from-mistakes ~/.claude/skills/
+cp -r skills/council ~/.claude/skills/
 
 # Then read the SETUP.md in the copied folder for any placeholders to fill in.
 ```
