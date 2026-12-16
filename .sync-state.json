@@ -1,15 +1,12 @@
 {
   "version": 1,
-  "synced_at": "2026-10-20T10:23:00Z",
+  "synced_at": "2026-12-16T18:17:31Z",
   "skills": {
     "session-handoff": {
-      "sha256": "f1a9404bdf7f68a8f7e62aebeff48218bd2707783e0035736d84eacc9ed9b9b8"
-    },
-    "triage": {
-      "sha256": "473a0e9d7f4f064fc90fa5979761269b6592f70f3a17f8d30b88ea785a923a9d"
+      "sha256": "bbbd4a490d96603584fbf00dd5b95d8a32e75d64b364024dc426a5cddad5a8b1"
     },
     "github-polish": {
-      "sha256": "1bc853c641d33b2e273dc29fa8d3ca97b07e328e0de62840b778f5eae83bf676"
+      "sha256": "5988793174fdce43805aea92e71629faf1899956a664fc9ecf1f2e3a2ced24a9"
     }
   }
 }
