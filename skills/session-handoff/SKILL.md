@@ -1,38 +1,44 @@
 ---
 name: session-handoff
-description: Generate a structured mid-session handoff block. Invoke proactively when remaining context drops to ~15% and meaningful task state would otherwise be lost; also on explicit /session-handoff. Persists to ~/.claude/handoffs/ and copies to clipboard so a fresh session can resume without losing state. Supports `--minimal` for a bare-bones block.
+description: Write a handoff block so a fresh session resumes the same work. Invoke proactively at ~15% context left when task state would be lost; also on /session-handoff (`--minimal` flag).
 ---
 
 # Session Handoff
 
-Mid-session reset. Distinct from: `/done` (end-of-day), `/gsd-pause-work` (active GSD phase — prefer that; see Step 2a), `/gsd-session-report` (retrospective telemetry). Use when context is hot, a `/clear` is needed, and conversation state isn't yet on disk.
+Mid-session reset. Distinct from `/done` (end-of-day closeout). Use when context is hot, a `/clear` is needed, and conversation state isn't yet on disk.
 
 **Autonomy note:** the description above triggers this skill automatically at ~15% remaining context, not just on explicit invocation. Prefer manual-only? Edit the `description:` frontmatter (line 3) to "Use only when the user explicitly invokes /session-handoff."
 
-Persisted handoffs live at `~/.claude/handoffs/<currentDate>-<HHMM>.md`, with `latest.md` as a pinned copy. An optional SessionStart hook lists every dated handoff <2h old (with its situation line), so the next session finds the right one even when parallel sessions overwrote `latest.md`.
+Persisted handoffs live at `~/.claude/handoffs/<YYYY-MM-DD>-<HHMM>.md`, with `latest.md` as a pinned copy. An optional SessionStart hook lists every dated handoff <2h old (with its situation line), so the next session finds the right one even when parallel sessions overwrote `latest.md`.
 
 ## Modes
 
 - **default** — full structured handoff. Sections render only when they have content.
-- **`--minimal`** — ~80-token bare-bones block: situation + next action + not-on-disk prose. Use when the user passes the flag explicitly.
+- **`--minimal`** — bare-bones block: situation + next action + not-on-disk prose. Use when the user passes the flag explicitly.
 
 ## Steps
 
+### 0. Check there is something to hand off
+
+If this conversation holds no work yet — a fresh session, or the first turn after `/clear` — say so in one line and stop. Write no file and don't touch `latest.md`: an empty handoff would replace the pinned copy of a real one.
+
 ### 1. Gather evidence
 
-Two parts, parallel where independent.
+Two parts.
 
 **Disk side — one Bash call:**
 
 ```bash
-mkdir -p ~/.claude/handoffs && \
-echo "=== time ===" && date "+%H:%M" && \
-echo "=== cwd ===" && pwd && \
-echo "=== git ===" && git status --short 2>/dev/null && git log -5 --oneline 2>/dev/null && git diff --stat HEAD 2>/dev/null && \
-echo "=== planning ===" && (ls .planning/phase-*/PLAN.md .planning/phase-*/SUMMARY.md 2>/dev/null | tail -10 || echo "no .planning")
+mkdir -p ~/.claude/handoffs
+stamp=$(date "+%Y-%m-%d-%H%M")
+echo "=== stamp ==="; echo "$stamp"
+echo "=== same-minute files ==="; ls ~/.claude/handoffs | grep "^$stamp" || echo "none"
+echo "=== cwd ==="; pwd
+echo "=== git ==="; git status --short 2>/dev/null && git log -5 --oneline 2>/dev/null && git diff --stat HEAD 2>/dev/null || echo "no git info (not a repo, or no commits)"
+echo "=== planning ==="; if [ -d .planning ]; then ls .planning | tail -10; else echo "no .planning"; fi
 ```
 
-The date (`YYYY-MM-DD`) comes from `currentDate` in the session reminder — don't shell out for it. Only the wall-clock `HH:MM` needs `date`.
+The `=== stamp ===` line (`YYYY-MM-DD-HHMM`) is the file name, and the source of the date and time in the block's title. Don't take the date from the session reminder — it is fixed at session start and is wrong after midnight. If `=== same-minute files ===` lists a file, another session wrote a handoff this minute: append `-2` (then `-3`, …) to the file name so neither overwrites the other.
 
 **Conversation side — the cognitive step. This is the value of the handoff.**
 
@@ -42,36 +48,26 @@ Walk this checklist. Each bucket maps to a tag or section in the block:
 - `[vault]` **vault-writes**: Obsidian writes drafted in chat, not yet appended (CONTEXT.md, _decisions-log.md, hub, atomic note) → At-risk row
 - `[memory]` **memory-pending**: durable rules/facts discussed but not yet written to their scoped home (root or subtree `CLAUDE.md`, or the relevant vault note) → At-risk row
 - `[deferred]` **deferred**: Y from "do X then Y" still pending → At-risk row
+- `[bg]` **background work** still running in this session (background Bash, sub-agent, Monitor, `/loop`, session cron) → At-risk row with what it is and how the next session re-attaches to it (or checks its result).
 - **decisions**: concrete choices locked this session → "Decisions locked" section
 - **open-Qs**: decisions waiting on the user's input → "Open questions" section
 
-### 2. Decide path
+### 2. Pick mode
 
-**2a. Active GSD phase? → delegate to `/gsd-pause-work` (if installed).**
-
-Detection: `PLAN.md` exists in `.planning/phase-*/` but no `SUMMARY.md` in the same dir = phase active.
-
-If yes, also check whether GSD is installed in this repo: `test -f ./.claude/get-shit-done/VERSION`.
-
-- **GSD installed**: stop and output: "Active GSD phase at `<path>`. Use `/gsd-pause-work` (phase-aware, produces PAUSE.md) — or confirm to proceed with session-handoff." Don't continue until confirmed; don't silently produce a parallel handoff.
-- **GSD not installed**: stop and output: "Active GSD phase detected at `<path>`, but GSD is not installed in this repo (`.claude/get-shit-done/VERSION` missing). Run `/gsd-install` to enable `/gsd-pause-work`, or confirm to proceed with session-handoff instead." Don't continue until confirmed.
-
-**2b. Pick mode.**
-
-- `--minimal` flag OR context monitor at critical → **minimal** (Step 3b)
+- `--minimal` flag, or context is nearly exhausted → **minimal** (Step 3b)
 - Otherwise → **default** (Step 3a)
 
 ### 3a. Write the handoff — default mode
 
-Save via the **Write** tool to `~/.claude/handoffs/<currentDate>-<HHMM>.md` (e.g., `2026-04-26-2247.md`. `currentDate` from the session reminder, `HHMM` = `HH:MM` with the colon stripped).
+Save via the **Write** tool to `~/.claude/handoffs/<stamp>.md` — the stamp from Step 1, plus the `-2` suffix if Step 1 listed a same-minute file (e.g., `2026-04-26-2247.md`).
 
 Format below. **Sections with count = 0 are omitted entirely.** Situation, the `**Checked:**` line, and "Pick up from here" always render.
 
 ```
-# Session Handoff — <currentDate> <HH:MM>
+# Session Handoff — <YYYY-MM-DD> <HH:MM>
 
 **CWD:** <absolute path>
-**Project:** <project-name | ~/projects/<name> | GSD phase N | other>
+**Project:** <project-name | ~/projects/<name> | other>
 **Git:** <branch>, <N> modified, <M> untracked, last commit <sha7> "<subject>"
 **Checked:** decisions(<n>) at-risk(<n>) open-Qs(<n>)
 
@@ -104,7 +100,7 @@ Same path scheme as 3a. Optional `-min` suffix to distinguish.
 Format — the three lines below, nothing more:
 
 ```
-# Session Handoff (minimal) — <currentDate> <HH:MM>
+# Session Handoff (minimal) — <YYYY-MM-DD> <HH:MM>
 **CWD:** <abs path> | **Git:** <branch>, +<N>
 
 **Situation:** <1 sentence — what was happening, why reset>
@@ -119,16 +115,16 @@ No tables, no Checked line, no section headers beyond the three bold labels.
 One Bash call (substitute `<filename>` with the file written in Step 3):
 
 ```bash
-pbcopy < ~/.claude/handoffs/<filename>.md && \
-cp ~/.claude/handoffs/<filename>.md ~/.claude/handoffs/latest.md && \
-echo "Saved → ~/.claude/handoffs/<filename>.md (latest.md updated, clipboard ready)"
+f=~/.claude/handoffs/<filename>.md
+cp "$f" ~/.claude/handoffs/latest.md && pbcopy < "$f" && \
+echo "Saved → $f (latest.md updated, clipboard ready)"
 ```
 
 Confirm with one line. Do not re-emit the block in chat — it's in the Write tool result and on disk.
 
 ### 5. Stop
 
-After the clipboard copy, STOP. Do not continue working. Do not ask "what next?" — the user will `/clear`. The next session's `SessionStart` hook (if installed) will list the fresh dated handoffs automatically (if <2h old); otherwise paste from clipboard or read the file.
+After the clipboard copy, end the turn without asking what comes next: the user will `/clear`, and anything done here afterward would be lost. The next session's `SessionStart` hook (if installed) will list the fresh dated handoffs automatically (if <2h old); otherwise paste from clipboard or read the file.
 
 ## Style rules
 
